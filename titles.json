@@ -1,0 +1,7 @@
+[
+  { "match": ["MR GOUTHAMAN","mr gouthaman","Mr gouthaman","Mr GOUTHAMAN"],"SAY": "CHIEF GUEST MR GOUTHAMAN" },
+  { "match": ["vikram", "bikram"], "say": "Team leader Vikram" },
+  { "match": ["barath","bharath","baratho"], "say": "DR TEAM LEADER Barath"},
+  { "match": ["SUJATHA","sujatha"], "say": "Dr T SUJATHA HOD MAM"}
+
+]

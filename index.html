@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face Detective AI</title>
+<style>
+  html { background:#03050a; }
+  body { font-family: Arial, sans-serif; background:transparent; color:#fff; text-align:center; margin:0; padding:20px; }
+  h1 { margin-bottom:4px; }
+  video { width:100%; max-width:480px; border-radius:12px; background:#000; }
+  button { background:#22c55e; color:#fff; border:0; padding:14px 28px; font-size:18px; border-radius:10px; margin:10px; cursor:pointer; }
+  input, select { padding:12px; font-size:18px; border-radius:8px; border:0; margin:4px; }
+  .overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:#0f172a; z-index:10; padding-top:70px; overflow:auto; }
+  #banner { display:none; max-width:480px; margin:8px auto; padding:14px; border-radius:12px; font-size:26px; font-weight:bold; }
+  #banner small { display:block; font-size:16px; font-weight:normal; margin-top:4px; }
+  #clock { font-size:22px; color:#38bdf8; margin-bottom:8px; }
+  #status { font-size:20px; min-height:30px; margin:10px; color:#facc15; }
+  #list { color:#94a3b8; }
+  .voiceonly #status, .voiceonly #phoneSay, .voiceonly #banner, .voiceonly #debug, .voiceonly #list,
+  .voiceonly #mood, .voiceonly #clock, .voiceonly #eventName { display: none !important; }
+  /* ---- black animated background + cartoon robot ---- */
+  #bg { position:fixed; top:0; left:0; right:0; bottom:0; z-index:-1; overflow:hidden; pointer-events:none;
+        background-image: radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent), radial-gradient(1px 1px at 90px 120px,#9bd,transparent),
+                          radial-gradient(1.5px 1.5px at 160px 60px,#fff,transparent), radial-gradient(1px 1px at 230px 170px,#fc9,transparent);
+        background-size:260px 200px; animation:twinkle 4s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity:.5; } to { opacity:1; } }
+  .fl { position:absolute; bottom:-60px; opacity:.55; animation:rise linear infinite; }
+  @keyframes rise { 0% { transform:translateY(0) rotate(0); } 50% { transform:translateY(-55vh) translateX(25px) rotate(180deg); }
+                    100% { transform:translateY(-120vh) translateX(-15px) rotate(360deg); } }
+  .cf { position:absolute; top:-30px; font-size:26px; animation:fall 3.5s ease-in forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(540deg); opacity:.2; } }
+  #mascot { position:fixed; bottom:8px; right:12px; width:96px; z-index:1; pointer-events:none; }
+  #mascot .bob { animation:bob 2s ease-in-out infinite; }
+  #mascot .eye { transform-box:fill-box; transform-origin:center; animation:blink 4s infinite; }
+  #mascot .wave { transform-origin:76px 74px; animation:wave 1.2s ease-in-out infinite alternate; }
+  .party #mascot .bob { animation:jump .45s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
+  @keyframes jump { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-22px); } }
+  @keyframes blink { 0%,92%,100% { transform:scaleY(1); } 96% { transform:scaleY(.1); } }
+  @keyframes wave { from { transform:rotate(-15deg); } to { transform:rotate(35deg); } }
+  #logo { height:96px; width:96px; border-radius:50%; margin-bottom:4px; box-shadow:0 0 26px rgba(168,85,247,.55); }
+  @media (prefers-reduced-motion: reduce) { #bg, .fl, #mascot .bob, #mascot .wave, #mascot .eye { animation:none !important; } }
+  @media (max-width: 600px) {
+    #mascot { width:58px; bottom:4px; right:6px; opacity:.9; }
+    #logo { height:70px; width:70px; }
+    body { padding: 10px; }
+    h1 { font-size: 26px; }
+    #clock { font-size: 17px; }
+    #banner { font-size: 22px; }
+    #status { font-size: 18px; }
+    button { width: 92%; max-width: 360px; margin: 8px 0; }
+    input, select { width: 88%; max-width: 360px; box-sizing: border-box; }
+    .overlay { padding: 60px 12px 20px; }
+  }
+
+  /* ---- two screens on the laptop: LEFT = laptop camera, RIGHT = phone camera ---- */
+  #screens { display:flex; gap:18px; justify-content:center; align-items:flex-start; flex-wrap:wrap; max-width:1060px; margin:0 auto; }
+  .panel { flex:1 1 400px; max-width:560px; background:rgba(15,23,42,.55); border-radius:16px; padding:10px; border:2px solid #1e293b; transition:border-color .3s, box-shadow .3s; }
+  .panel.active { border-color:#22c55e; box-shadow:0 0 22px rgba(34,197,94,.35); }
+  .ptitle { font-weight:bold; color:#cbd5e1; margin:2px 0 8px; font-size:17px; }
+  .vbox { position:relative; width:100%; }
+  #screens video { width:100%; max-width:100%; display:block; }
+  body:not(.isphone) #cam { aspect-ratio:16/9; object-fit:cover; }
+  #phoneBoxWrap { position:relative; width:100%; aspect-ratio:4/3; border-radius:12px; overflow:hidden; background:#000; }
+  #phoneVideo { width:100%; height:100%; object-fit:cover; object-position:center 40%; }
+  #phoneWait { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; font-size:20px; }
+  .livetag { position:absolute; top:8px; left:10px; background:rgba(220,38,38,.9); border-radius:8px; padding:2px 10px; font-size:14px; font-weight:bold; }
+  #lapPaused { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.62); border-radius:12px; font-size:20px; color:#facc15; }
+  #lapPanel.paused #lapPaused { display:flex; }
+  body.isphone #phonePanel, body.isphone .ptitle { display:none; }
+  body.isphone .panel { background:none; border:0; padding:0; box-shadow:none; max-width:480px; flex-basis:100%; }
+  body.isphone #screens video { max-width:480px; margin:0 auto; }
+  /* ---- Iron Man: hovers on the right, sometimes takes off and flies across the screen ---- */
+  #sky { position:fixed; top:0; left:0; right:0; bottom:0; z-index:-1; overflow:hidden; pointer-events:none; }
+  #hero { position:absolute; right:1vw; bottom:5vh; height:80vh; animation:hover 4.4s ease-in-out infinite; will-change:transform; transition:opacity .5s; }
+  #hero img { height:100%; width:auto; display:block; filter:drop-shadow(0 0 14px rgba(56,189,248,.5)); }
+  #hero.away { opacity:0; }
+  #hero.land { animation:land 1.3s cubic-bezier(.2,.9,.3,1.15), hover 4.4s ease-in-out 1.3s infinite; }
+  #hero .glow { position:absolute; border-radius:50%; transform:translate(-50%,-50%); background:radial-gradient(circle,#fff 0,#7dd3fc 35%,rgba(56,189,248,0) 70%); animation:pulse 1.6s ease-in-out infinite alternate; }
+  #hero .g1 { left:18.8%; top:12.8%; width:30%; aspect-ratio:1; }
+  #hero .g2 { left:63.8%; top:20.5%; width:30%; aspect-ratio:1; animation-delay:.5s; }
+  #hero .g3 { left:92%; top:41%; width:26%; aspect-ratio:1; animation-delay:.9s; }
+  #hero .fire { position:absolute; width:20%; height:12vh; transform:translateX(-50%); transform-origin:top center; border-radius:45% 45% 50% 50% / 8% 8% 92% 92%;
+                background:linear-gradient(#fff 0,#fde68a 16%,#38bdf8 52%,rgba(56,189,248,0)); filter:blur(2px); animation:flame .12s linear infinite alternate; }
+  #hero .f1 { left:13%; top:96%; }
+  #hero .f2 { left:79%; top:89%; animation-delay:.06s; }
+  #fly { position:fixed; top:0; left:0; right:0; bottom:0; overflow:hidden; pointer-events:none; z-index:5; }
+  #flyer { position:absolute; left:-30vw; bottom:14vh; height:40vh; opacity:0; }
+  #flyer img { height:100%; width:auto; display:block; transform:rotate(72deg); filter:drop-shadow(0 0 14px rgba(56,189,248,.8)); }
+  #flyer .trail { position:absolute; right:calc(50% + 15vh); top:50%; width:44vw; height:18px; border-radius:99px; transform:translateY(-50%);
+                  background:linear-gradient(90deg,rgba(125,211,252,0),rgba(125,211,252,.6) 65%,#fff); filter:blur(5px); }
+  #flyer.go { animation:flyR 6s cubic-bezier(.45,.05,.55,.95) forwards; }
+  #flyer.goL { left:auto; right:-30vw; animation:flyL 6s cubic-bezier(.45,.05,.55,.95) forwards; }
+  #flyer.goL img { transform:rotate(-72deg); }
+  #flyer.goL .trail { right:auto; left:calc(50% + 15vh); transform:translateY(-50%) scaleX(-1); }
+  .ss { position:absolute; height:2px; width:130px; background:linear-gradient(90deg,rgba(255,255,255,0),#fff); opacity:0; animation:shoot 1.2s ease-out forwards; }
+  @keyframes hover { 0%,100% { transform:translateY(0) rotate(-1.2deg); } 50% { transform:translateY(-2.4vh) rotate(1.2deg); } }
+  @keyframes pulse { from { opacity:.3; transform:translate(-50%,-50%) scale(.75); } to { opacity:1; transform:translate(-50%,-50%) scale(1.2); } }
+  @keyframes flame { from { transform:translateX(-50%) scale(.9,.7); opacity:.8; } to { transform:translateX(-50%) scale(1.05,1.15); opacity:1; } }
+  @keyframes land { 0% { transform:translateY(-110vh) rotate(-25deg); opacity:0; } 55% { opacity:1; } 100% { transform:translateY(0) rotate(0); opacity:1; } }
+  @keyframes flyR { 0% { opacity:0; transform:translate(0,30vh) scale(.6); } 8% { opacity:1; } 50% { transform:translate(70vw,-28vh) scale(1); }
+                    92% { opacity:1; } 100% { opacity:0; transform:translate(150vw,-55vh) scale(.5); } }
+  @keyframes flyL { 0% { opacity:0; transform:translate(0,30vh) scale(.6); } 8% { opacity:1; } 50% { transform:translate(-70vw,-28vh) scale(1); }
+                    92% { opacity:1; } 100% { opacity:0; transform:translate(-150vw,-55vh) scale(.5); } }
+  @keyframes shoot { 0% { opacity:0; transform:translate(0,0) rotate(20deg); } 15% { opacity:1; } 100% { opacity:0; transform:translate(55vw,20vh) rotate(20deg); } }
+  @media (max-width: 1000px) { #hero { height:60vh; opacity:.55; } }
+  @media (prefers-reduced-motion: reduce) { #hero, #hero *, #flyer, .ss { animation:none !important; } }
+  /* ---- yellow circular status button (phone only): always visible, top-right, never covers the form ---- */
+  #guide.off { display:none !important; }
+  #yDot { display:none; position:fixed; top:calc(env(safe-area-inset-top, 0px) + 12px); right:22px; width:58px; height:58px; border-radius:50%;
+          align-items:center; justify-content:center; font-size:27px; line-height:1; z-index:30; pointer-events:none; user-select:none;
+          background:radial-gradient(circle at 35% 30%, #fef08a, #facc15 55%, #eab308); border:3px solid #fff7c2;
+          box-shadow:0 0 0 0 rgba(250,204,21,.7), 0 4px 14px rgba(0,0,0,.5); animation:yping 1.8s ease-out infinite; }
+  body.isphone #yDot { display:flex; }
+  @keyframes yping { 0% { box-shadow:0 0 0 0 rgba(250,204,21,.7), 0 4px 14px rgba(0,0,0,.5); }
+                     70% { box-shadow:0 0 0 18px rgba(250,204,21,0), 0 4px 14px rgba(0,0,0,.5); }
+                     100% { box-shadow:0 0 0 0 rgba(250,204,21,0), 0 4px 14px rgba(0,0,0,.5); } }
+  @media (prefers-reduced-motion: reduce) { #yDot { animation:none; } }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="yDot" role="status" aria-label="Scanner status"><span id="yDotIcon">🔍</span></div>
+<svg id="mascot" viewBox="0 0 100 120" aria-hidden="true"><g class="bob">
+  <line x1="50" y1="8" x2="50" y2="20" stroke="#38bdf8" stroke-width="4"/><circle cx="50" cy="7" r="6" fill="#facc15"/>
+  <rect x="22" y="20" width="56" height="44" rx="14" fill="#22c55e"/><rect x="30" y="29" width="40" height="26" rx="10" fill="#0b1220"/>
+  <circle class="eye" cx="42" cy="41" r="5" fill="#fff"/><circle class="eye" cx="58" cy="41" r="5" fill="#fff"/>
+  <path d="M42 49 Q50 56 58 49" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <rect x="30" y="68" width="40" height="34" rx="10" fill="#38bdf8"/><circle cx="50" cy="85" r="6" fill="#facc15"/>
+  <rect x="19" y="70" width="8" height="26" rx="4" fill="#22c55e"/>
+  <g class="wave"><rect x="72" y="70" width="8" height="26" rx="4" fill="#22c55e" transform="rotate(-20 76 74)"/></g>
+  <rect x="34" y="102" width="12" height="12" rx="4" fill="#22c55e"/><rect x="54" y="102" width="12" height="12" rx="4" fill="#22c55e"/>
+</g></svg>
+<img id="logo" src="/logo.png" alt="TechNova 2K26" onerror="this.style.display='none'">
+<h1>Face Detective AI</h1>
+<div id="eventName" style="font-size:20px;color:#22c55e;margin-bottom:6px"></div>
+<div id="clock"></div>
+<div id="banner"></div>
+<div id="status">Starting...</div>
+<div id="phoneSay" style="display:none;max-width:700px;margin:8px auto;padding:14px;border-radius:12px;background:#1e293b;color:#22c55e;font-size:26px;font-weight:bold"></div>
+<div id="screens">
+  <div class="panel active" id="lapPanel">
+    <div class="ptitle">💻 Laptop camera</div>
+    <div class="vbox">
+      <video id="cam" autoplay muted playsinline></video>
+      <div id="guide" style="display:none;position:absolute;left:18%;right:18%;top:14%;bottom:14%;border:3px dashed #facc15;border-radius:50%;pointer-events:none"></div>
+      <canvas id="faceBox" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none"></canvas>
+      <div id="lapPaused">⏸ Paused - the phone is being used</div>
+    </div>
+  </div>
+  <div class="panel" id="phonePanel">
+    <div class="ptitle">📱 Phone camera</div>
+    <div id="phoneBoxWrap">
+      <div id="phoneView" style="display:none;width:100%;height:100%">
+        <video id="phoneVideo" autoplay muted playsinline></video>
+        <span class="livetag">🔴 LIVE</span>
+      </div>
+      <div id="phoneWait">📱 Waiting for the phone...<small style="margin-top:6px">Scan the QR code below</small></div>
+    </div>
+    <button id="phoneSnd" style="display:none"></button>
+  </div>
+</div>
+<div id="mood" style="font-size:28px;min-height:36px;margin:6px"></div>
+<select id="camSel" style="display:none"></select>
+<button id="startBtn">Start Camera</button>
+<button id="recBtn" style="display:none;background:#dc2626">● Start Screen Recording</button>
+<div id="recDot" style="display:none;color:#ef4444;font-weight:bold;margin:6px">● REC - screen is being recorded</div>
+<button id="liveBtn" style="display:none;background:#2563eb">📡 Show my camera on the laptop</button>
+<div id="liveDot" style="display:none;margin:8px"><span style="color:#ef4444;font-weight:bold">● LIVE - your camera is shown on the laptop</span><br><button id="liveStop" style="background:#ef4444">Stop sharing</button></div>
+<div id="phoneBox" style="display:none;margin:18px auto;max-width:420px;background:#1e293b;border-radius:12px;padding:14px">
+  <div style="font-size:18px">📱 Use on your phone</div>
+  <div id="qr" style="display:inline-block;background:#fff;padding:8px;border-radius:8px;margin:10px"></div>
+  <div id="phoneLink" style="font-size:18px;color:#38bdf8;word-break:break-all"></div>
+  <div id="phoneState" style="margin-top:8px;color:#94a3b8"></div>
+</div>
+<button id="voiceTest" style="display:none;background:#7c3aed">🔊 Test voice</button>
+<div id="list"></div>
+<div id="debug" style="color:#64748b;font-size:15px;margin-top:6px"></div>
+
+<div id="typeBox" class="overlay">
+  <h2>Type your name</h2>
+  <input id="nameIn" placeholder="Your name"> <button id="nameOk">OK</button>
+</div>
+
+<div id="infoBox" class="overlay">
+  <h2 id="infoTitle"></h2>
+  <input id="regName" placeholder="Your name" style="display:none"><br>
+  <input id="regNo" placeholder="Register number">
+  <input id="dept" placeholder="Department / Year"><br>
+  <select id="role">
+    <option>Student</option><option>Professor</option><option>Principal</option>
+  </select><br>
+  <button id="infoOk">Submit</button>
+</div>
+
+
+<div id="confirmBox" class="overlay">
+  <h2 id="confirmTitle"></h2>
+  <button id="yesBtn">Yes, it is me</button>
+  <button id="noBtn" style="background:#ef4444">No, I am someone else</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// SECURITY: if the owner login has expired (or the app was locked), go back to the login page instead of showing errors
+(function () {
+  const realFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const r = await realFetch.apply(this, args);
+    if (r.status === 401 && !location.pathname.startsWith("/owner/")) location.href = "/owner/login";
+    return r;
+  };
+})();
+// Works offline too: copy face-api.js and the model folder next to this file, then use "/face-api.js" and "/model/" here.
+const MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
+
+// ===================== SETTINGS (change here) =====================
+const MATCH_LIMIT = 0.40;      // smaller = stricter. Same person is usually below 0.45
+const MARGIN = 0.10;           // 2 registered people must differ by this much, else not sure
+const RETRY_LIMIT = 0.55;      // between MATCH_LIMIT and this -> look once more before asking name
+const LEARN_LIMIT = 0.28;      // very sure match -> app learns one more sample of that person
+const MAX_SAMPLES = 8;         // max samples saved per person
+const EARLY_LIMIT = 0.32;      // FASTER: a very clear match (stricter than MATCH_LIMIT) is accepted at once; unclear faces still get the full 3-frame check
+const ONE_PERSON_ONLY = true;  // true = if 2 big faces are in front of the camera, nobody is scanned (stops the wrong person getting your name)
+const SAME_PERSON_LIMIT = 0.55; // while the green ACCESS box is shown: a face farther than this from the scanned person = a DIFFERENT person, so scan again
+const SHOW_FACE_GUIDE = false;  // false = no yellow dashed oval on the phone (face detector circle)
+const SHORT_VOICE = true;      // true = fewer spoken lines (faster). false = every step is spoken like before
+const ASK_CONFIRM = false;     // false = NO "Are you ...?" question (best for lab students)
+const LIVE_MODE = "any";       // "any" = FIRST action found is accepted at once (blink / smile / head move / mouth open) | "all" = head movement + eye blink + little smile (all 3, any order) | "blink" | "smile" | "turn" | "none"
+const SMILE_LIMIT = 0.7;       // smile strength for LIVE_MODE "smile" (0 to 1). Lower = easier
+const LITTLE_SMILE = 0.35;     // LIVE_MODE "all": only a LITTLE smile is needed (0 to 1). Lower = easier
+const MOVE_AMOUNT = 0.08;      // LIVE_MODE "all": how far the head must move to the side (smaller = easier)
+const BLINK_CLOSE_RATIO = 0.80; // eye counts as CLOSED when it is below this part of its open size (higher = easier; glasses need 0.75-0.85)
+const BLINK_OPEN_RATIO = 0.88;  // eye counts as OPEN again above this part of its open size
+const BLINK_MIN_MS = 60;        // eyes must stay closed at least this long (a photo never blinks). Phones are slow: do not go above 200
+const BLINK_MAX_MS = 2500;      // longer than this = eyes just closed, not a blink
+const BLINK_WAIT_MS = 10000;    // how long the person has to blink
+const LIVE_WAIT_MS = 15000;     // LIVE_MODE "all": total time to do head movement + blink + smile
+const ASK_DETAILS_AGAIN = false;  // false = registered students are NOT asked for details again (saved automatically)
+const EVENT_NAME = "Tech-Nova";   // event name used in the welcome
+const WELCOME_SENTENCE = "Enjoy the event!";   // extra sentence said to returning students
+const SHOW_GREEN_BOX = true;     // true = green "ACCESS GRANTED" box at the top; false = never show it
+const SHOW_FACE_BOX = false;     // true = green box around the face (makes the app slower); false = off, faster
+const RECORD_SCREEN = true;      // true = screen recording (saved in the recordings folder, admin can watch it)
+const SHOW_PHONE_LINK = true;    // true = the laptop screen shows the phone link + QR code
+const PHONE_TAKES_OVER = true;   // true = when the phone opens the app, the laptop pauses; if the phone leaves, the laptop continues
+const FAST_MODE = true;           // true = shorter waiting times (faster check-in). false = slower but more careful photos
+const ANIMATIONS = true;         // true = black animated background + cartoon robot
+const VOICE_ONLY_PHONE = false;   // false = the phone shows the words on screen (it makes no sound)
+const LAPTOP_SPEAKS_FOR_PHONE = true;   // true = the LAPTOP speaks what the phone says (the phone stays silent)
+const PHONE_NO_VOICE = true;      // true = the phone only detects the face (no voice, no microphone). The laptop does all the talking
+const ALL_VOICE_ON_LAPTOP = true;   // true = EVERY announcement plays through the LAPTOP speakers, whichever camera is used (phone stays silent)
+const ANNOUNCE_STEPS = true;        // true = voice announces each step: camera opened, smile detected, verification in progress, verification completed
+const AUTO_SHARE_PHONE = true;    // true = the phone camera appears on the laptop (right side) by itself
+const IRONMAN = true;             // true = flying Iron Man background on the laptop (ironman.png). false = off
+const IRONMAN_ON_PHONE = false;   // false = keeps the phone fast
+const CLOSE_WINDOW_AFTER = false;   // false = the window stays open after a check-in (true closes it AND stops the whole program)
+const ASK_PURPOSE_EACH_VISIT = false;  // false = registered students are NOT asked anything again (saved details are used). true = they choose today's purpose
+const SHOW_MOOD = true;        // mood is shown on screen only. It is NEVER saved or sent anywhere
+
+// ---- FAST ACTION DETECTION (LIVE_MODE "any"): the FIRST action seen is accepted at once - it never waits for the others ----
+const ACTIONS = { blink: true, smile: true, move: true, mouth: true };   // true = this action may trigger. false = ignored
+const ANY_WAIT_MS = 10000;      // how long the person has to do ANY ONE action
+const BLINK_FROM_FACE_LOSS = true;   // true = if the detector loses the face for a split second (eyes closed) and it comes back in the same place, count it as a blink
+const SHOW_HUD = true;          // true = small live numbers under the camera (speed, blink, head, smile, mouth) to help tuning. false for the real event
+const SMILE_BASE = 0.2;         // a smile counts only if the face was NOT smiling a moment before (a smiling photo never changes)
+const MOUTH_OPEN = 0.40;        // mouth-open strength (0 to 1). Lower = easier
+const MOUTH_BASE = 0.15;        // mouth must have been closed first (a photo never opens its mouth)
+const MOVE_FRAMES = 2;          // head must stay moved for this many camera frames (stops one-frame noise)
+const ACTION_VOICE = false;     // true = say "Blink detected" etc. (the voice queue makes the welcome a little later)
+const CAMERA_W = 960, CAMERA_H = 540, CAMERA_FPS = 30;   // smaller picture = faster AI. Raise to 1280x720 if far faces are missed
+const IDLE_SCAN_MS = FAST_MODE ? (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 250 : 100) : 400;   // how often a new face is looked for while waiting (laptop 100 ms, phone 250 ms - the phone also sends live video)
+// ---- phone camera -> laptop picture: LOW DELAY (smaller + fewer frames = no growing delay on weak phones / Wi-Fi) ----
+const LIVE_MAX_KBPS = 700;     // video speed limit for the phone->laptop picture (lower = less delay, softer picture)
+const LIVE_FPS = 15;           // frames per second sent to the laptop (the AI on the phone still looks at the full camera)
+const LIVE_SCALE = 1.5;        // 1.5 = send 640x360 instead of 960x540. 1 = full size (sharper but slower)
+const LIVE_PREFER_H264 = true; // true = use the phone's video chip (H.264) when it has one: much lighter for the phone processor
+// What happens the moment an action is detected. Put your own code inside a function, e.g.  blink: () => sendEvent("action", "blink!")
+const ACTION_RESPONSES = { blink: () => {}, smile: () => {}, move: () => {}, mouth: () => {} };
+// ==================================================================
+
+const $ = id => document.getElementById(id);
+const IS_PHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const ON_LAPTOP = ["localhost", "127.0.0.1"].includes(location.hostname);
+const SILENT_PAGE = (IS_PHONE && PHONE_NO_VOICE) || (!ON_LAPTOP && ALL_VOICE_ON_LAPTOP);   // this page never speaks; the laptop speaks for it
+if (IS_PHONE) document.body.classList.add("isphone");
+if (!SHOW_FACE_GUIDE) $("guide").classList.add("off");
+const video = $("cam");
+let known = [], busy = false, TITLES = [], USE_SSD = false, USE_MOOD = false, moodBusy = false;
+const MOOD_DEMO = location.search.includes("demo=mood");   // open  http://localhost:5000/?demo=mood  for a mood-only demo
+const setStatus = t => $("status").textContent = t;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// laptop: fast detector. phone: the accurate detector (SSD) - it finds tilted / close faces much better
+// FAST DETECT: the small detector is used on both laptop and phone (several times faster than SSD). Raise inputSize (160/224/320) if faces far away are missed.
+const DETECT_SIZE = IS_PHONE ? 224 : 160;
+const fastOpt = () => new faceapi.TinyFaceDetectorOptions({ inputSize: DETECT_SIZE, scoreThreshold: IS_PHONE ? 0.35 : 0.4 });
+// accurate detector (SSD) for photos and face numbers; falls back to the fast one if it cannot load
+const accurateOpt = () => USE_SSD ? new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6, maxResults: 1 })
+                                  : new faceapi.TinyFaceDetectorOptions();
+const sendEvent = (type, text) => { try { postJSON("/api/event", { type, text }).catch(() => {}); } catch (e) {} };   // shown on the /live page
+const postJSON = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// ================= Phone asks the LAPTOP to speak, then waits until the laptop has finished =================
+async function sendSay(text) {                                // returns the id of the message (or null)
+  try { const r = await postJSON("/api/event", { type: "say", text }); return (await r.json()).id || null; }
+  catch (e) { return null; }
+}
+async function waitLaptopSaid(sent, text) {
+  const limit = Date.now() + Math.max(3500, text.length * 90 + 3000);   // never wait forever (laptop closed, voice blocked...)
+  const id = await sent;
+  if (!id) return sleep(Math.max(1500, text.length * 85 + 1000));       // no id: wait about as long as the speech takes
+  let after = id - 1;
+  while (Date.now() < limit) {
+    try {
+      const r = await (await fetch("/api/events?for=phone&after=" + after)).json();
+      for (const e of r.items) { after = e.id; if (e.type === "said" && e.text === String(id)) return; }
+    } catch (e) { /* try again */ }
+    await sleep(200);
+  }
+}
+
+// ================= Special titles (names are in titles.json) =================
+function whoSays(name) {
+  const n = name.toLowerCase();
+  const t = TITLES.find(t => t.match.some(m => n.includes(m)));
+  return t ? t.say : name;
+}
+
+// ================= Date, time, greeting =================
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";   // 12:00 PM = afternoon
+  return "Good evening";
+}
+function updateClock() {
+  $("clock").textContent =
+    new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) +
+    "  |  " + new Date().toLocaleTimeString("en-IN");
+}
+setInterval(updateClock, 1000); updateClock();
+$("eventName").textContent = "🎉 " + EVENT_NAME;
+async function scanVisit(name, info) {                   // server decides: check-in, check-out, or "already"
+  try {
+    const res = await postJSON("/api/scan", { name, ...(info || {}) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } catch (e) {
+    console.error("scan failed", e);
+    setStatus("⚠️ Visit NOT saved (is visits.csv open in Excel?). Tell the admin.");
+    return { ok: false };
+  }
+}
+
+// ================= Access banner (green = granted, red = denied, blue = new) =================
+function showBanner(type, title, sub) {
+  if (type === "ok" && !SHOW_GREEN_BOX) return;
+  const colors = { ok: "#16a34a", denied: "#dc2626", new: "#2563eb" };
+  const b = $("banner");
+  b.style.background = colors[type];
+  b.textContent = title;
+  if (sub) { const sm = document.createElement("small"); sm.textContent = sub; b.appendChild(sm); }
+  b.style.display = "block";
+}
+const hideBanner = () => { $("banner").style.display = "none"; };
+
+// ================= Voice =================
+let ownSayTimer = null, sayChain = Promise.resolve(null);
+const queueSay = text => (sayChain = sayChain.then(() => sendSay(text)));   // phone -> laptop messages keep their order
+function speak(text, wait = true) {                          // wait=false: the sentence is queued and the program carries on at once
+  if (/welcome/i.test(text)) party();                        // cartoon party when someone is welcomed
+  const sent = ON_LAPTOP ? null : queueSay(text);            // the phone tells the laptop what it says
+  if (IS_PHONE) {                                            // phone: also show the sentence big, so it is visible even if the voice is silent
+    const b = $("phoneSay");
+    b.textContent = text; b.style.display = "block";
+    clearTimeout(ownSayTimer); ownSayTimer = setTimeout(() => { b.style.display = "none"; }, 12000);
+  }
+  if (SILENT_PAGE) {                                         // phone (or another device): the LAPTOP speaks this sentence
+    setStatus("💬 " + text);
+    return wait ? waitLaptopSaid(sent, text) : Promise.resolve();   // wait until the laptop has really finished saying it
+  }
+  return new Promise(res => {
+    setStatus("🔊 " + text);
+    if (!("speechSynthesis" in window)) { setTimeout(res, 1500); return; }
+    let done = false;
+    const fin = () => { if (!done) { done = true; clearTimeout(guard); res(); } };
+    const guard = setTimeout(fin, Math.max(2500, text.length * 90 + 1500));   // never get stuck if the phone does not report "finished"
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN"; u.rate = FAST_MODE ? 1.1 : 1;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(x => /en[-_]IN/i.test(x.lang)) || voices.find(x => /^en/i.test(x.lang));
+    if (v) u.voice = v;
+    u.onend = fin; u.onerror = e => { if (e.error === "not-allowed" && ON_LAPTOP) voiceWarn(true); fin(); };
+    speechSynthesis.speak(u);                                 // queued: sentences play one after the other, in order
+  });
+}
+const say = text => { speak(text, false); };                 // speak without waiting
+async function drain(ms = 6000) {                            // wait until the laptop voice has finished (before the microphone opens)
+  if (SILENT_PAGE || !("speechSynthesis" in window)) return;
+  const end = Date.now() + ms;
+  while ((speechSynthesis.speaking || speechSynthesis.pending) && Date.now() < end) await sleep(100);
+}
+function listen() {
+  if (IS_PHONE && PHONE_NO_VOICE) return Promise.resolve("");   // phone: no microphone -> the name is typed
+  return new Promise(res => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return res("");
+    const r = new SR(); r.lang = "en-IN"; r.interimResults = false; r.maxAlternatives = 1;
+    let done = false;
+    const finish = v => { if (!done) { done = true; res(v); } };
+    setStatus("🎤 Listening... say your name now");
+    r.onresult = e => finish(e.results[0][0].transcript.trim());
+    r.onerror = e => { setStatus("Mic error: " + e.error); finish(""); };
+    r.onend = () => finish("");
+    try { r.start(); } catch (e) { finish(""); }
+  });
+}
+
+// ================= Screens =================
+function askTyped() {
+  return new Promise(res => {
+    $("typeBox").style.display = "block"; $("nameIn").value = ""; $("nameIn").focus();
+    $("nameOk").onclick = () => { $("typeBox").style.display = "none"; res($("nameIn").value.trim()); };
+  });
+}
+function confirmName(name) {
+  return new Promise(res => {
+    $("confirmTitle").textContent = "Are you " + name + "?";
+    $("confirmBox").style.display = "block";
+    $("yesBtn").onclick = () => { $("confirmBox").style.display = "none"; res(true); };
+    $("noBtn").onclick = () => { $("confirmBox").style.display = "none"; res(false); };
+  });
+}
+function askInfo(name, prefill, needName) {
+  return new Promise(res => {
+    const isNew = !(prefill && prefill.regNo);
+    $("infoTitle").textContent = needName ? "Welcome! Please register" : "Hi " + whoSays(name) + ", please fill your details";
+    $("regName").style.display = needName ? "" : "none";
+    $("regName").value = "";
+    $("regNo").value = (prefill && prefill.regNo) || "";
+    $("regNo").readOnly = !!(prefill && prefill.regNo);       // a returning student cannot change the saved register number
+    $("dept").value = (prefill && prefill.dept) || "";
+    $("role").value = (prefill && prefill.role) || "Student";
+    $("role").disabled = !isNew;                              // the role of a registered person cannot be changed here
+    const showCode = () => {
+      const staff = $("role").value !== "Student";
+      $("regNo").placeholder = staff ? "Staff ID (e.g. STF001)" : "Register number";      // staff have no register number
+      $("dept").placeholder = staff ? "Department / Designation" : "Department / Year";
+    };
+    $("role").onchange = showCode; showCode();
+    $("infoBox").style.display = "block";
+    $("infoOk").onclick = async () => {
+      const nm = $("regName").value.replace(/\s+/g, " ").trim();
+      if (needName && !nm) { setStatus("Please enter your name"); return; }
+      if (!$("regNo").value.trim()) { setStatus($("role").value === "Student" ? "Please enter your register number" : "Please enter your Staff ID"); return; }
+      const role = $("role").value;
+      $("infoBox").style.display = "none";
+      res({ name: needName ? nm : undefined, regNo: $("regNo").value.trim().toUpperCase(), dept: $("dept").value.trim(),
+            role });
+    };
+  });
+}
+const publicInfo = x => ({ regNo: x.regNo, dept: x.dept, role: x.role });
+
+// ================= Human check by SMILE (fast) =================
+async function isSmile() {
+  if (!USE_MOOD) return isLive();                 // smile model not loaded -> use the head-turn check
+  const end = Date.now() + 8000;
+  let maxE = 0;
+  while (Date.now() < end) {
+    const r = await faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks().withFaceExpressions();
+    if (!r) continue;
+    maxE = Math.max(maxE, faceInfo(r).e);
+    setStatus("😊 Please smile at the camera");
+    if (r.expressions.happy >= SMILE_LIMIT) {
+      setStatus("👍 Smile OK. Now look straight at the camera");
+      if (ANNOUNCE_STEPS && !SHORT_VOICE) say("Smile detected.");
+      await sleep(FAST_MODE ? 200 : 700);         // let the smile relax before the photo
+      return { ok: true, openE: maxE };
+    }
+  }
+  return { ok: false, openE: 0 };
+}
+
+// ================= Blink detector (shared by "blink" and "all") =================
+// Eye openness (EAR) is measured on every frame. The "open" size is learned from the person's own eyes,
+// so small eyes, big eyes and glasses all work. A blink = eyes close, stay closed BLINK_MIN_MS..BLINK_MAX_MS, then open again.
+function makeBlinkTracker() {
+  let openE = 0, openFrames = 0, closedAt = 0;
+  return {
+    tooFast: false,
+    seen(now) { if (closedAt && now - closedAt > BLINK_MAX_MS) closedAt = 0; },   // closed too long: not a blink
+    update(e, now) {                                     // returns true when one full blink was seen
+      if (!closedAt) { openE = Math.max(openE * 0.995, e); openFrames++; }
+      if (openFrames < 3) return false;                  // first learn the open eye
+      if (e < openE * BLINK_CLOSE_RATIO) { if (!closedAt) closedAt = now; return false; }
+      if (closedAt && e >= openE * BLINK_OPEN_RATIO) {
+        const ms = now - closedAt; closedAt = 0;
+        if (ms >= BLINK_MIN_MS && ms <= BLINK_MAX_MS) return true;
+        this.tooFast = ms < BLINK_MIN_MS;
+      }
+      return false;
+    },
+    closed() { return !!closedAt; },
+    ratio(e) { return openE ? e / openE : 1; }
+  };
+}
+
+async function isBlink() {
+  say("Please blink slowly.");
+  const end = Date.now() + BLINK_WAIT_MS, tr = makeBlinkTracker();
+  let lastSeen = Date.now();
+  while (Date.now() < end) {
+    const r = await faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks();
+    const now = Date.now();
+    if (!r) { if (tr.closed() && now - lastSeen > 700) tr.seen(Infinity); continue; }   // closed eyes can hide the face for a moment
+    lastSeen = now;
+    setStatus(tr.tooFast ? "👁️ Too fast - blink a little slower" : "👁️ Please blink slowly");
+    if (tr.update(faceInfo(r).e, now)) {
+      setStatus("👍 Blink OK. Now look straight at the camera");
+      return { ok: true, openE: 1 };
+    }
+  }
+  return { ok: false, openE: 0 };
+}
+
+// ================= Human check "all": head movement + eye blink + LITTLE smile (any order) =================
+async function isLiveAll() {
+  say(USE_MOOD ? "Please move your head a little, blink, and give a small smile." : "Please move your head a little and blink.");
+  const end = Date.now() + LIVE_WAIT_MS, tr = makeBlinkTracker();
+  const done = { move: false, blink: false, smile: !USE_MOOD };      // no smile model -> smile is skipped
+  let yaw0 = null, yawN = 0, away = false, lastSeen = Date.now(), maxE = 0;
+  while (Date.now() < end) {
+    let q = faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks();
+    if (USE_MOOD && !done.smile) q = q.withFaceExpressions();
+    const r = await q;
+    const now = Date.now();
+    if (!r) { if (tr.closed() && now - lastSeen > 700) tr.seen(Infinity); continue; }
+    lastSeen = now;
+    const { yaw, e } = faceInfo(r);
+    maxE = Math.max(maxE, e);
+    if (yaw0 === null) { yaw0 = yaw; yawN = 1; }                       // the person's own "straight" position
+    else if (yawN < 4 && !away) { yaw0 = (yaw0 * yawN + yaw) / (yawN + 1); yawN++; }
+    if (!done.move && yawN >= 3) {                                     // head moves to a side, then comes back
+      if (Math.abs(yaw - yaw0) >= MOVE_AMOUNT) away = true;
+      else if (away && Math.abs(yaw - yaw0) < MOVE_AMOUNT * 0.7) done.move = true;
+    }
+    if (!done.blink && tr.update(e, now)) done.blink = true;
+    if (!done.smile && r.expressions && r.expressions.happy >= LITTLE_SMILE) done.smile = true;
+    const mark = f => f ? "✅" : "⬜";
+    setStatus(mark(done.move) + " Move head   " + mark(done.blink) + " Blink   " + (USE_MOOD ? mark(done.smile) + " Small smile" : ""));
+    if (done.move && done.blink && done.smile) {
+      setStatus("👍 Real person verified. Look straight at the camera");
+      await sleep(FAST_MODE ? 150 : 500);                              // let the smile relax before the photo
+      return { ok: true, openE: maxE };
+    }
+  }
+  return { ok: false, openE: 0, missing: Object.keys(done).filter(k => !done[k]) };
+}
+
+// ================= FAST ANY-ACTION CHECK: blink OR smile OR head move OR mouth open - whichever comes FIRST wins =================
+function nextFrame() {                                   // wait for the NEXT camera picture (no wasted AI runs on the same picture)
+  return new Promise(res => {
+    if (video.requestVideoFrameCallback) {
+      const t = setTimeout(res, 120);                    // safety: never wait forever
+      video.requestVideoFrameCallback(() => { clearTimeout(t); res(); });
+    } else requestAnimationFrame(() => res());
+  });
+}
+function mouthRatio(r) {                                 // inner-lip height / width: ~0.05 closed, 0.4+ open
+  const m = r.landmarks.getMouth(), d = (a, b) => Math.hypot(m[a].x - m[b].x, m[a].y - m[b].y);
+  return (d(13, 19) + d(14, 18) + d(15, 17)) / (3 * (d(12, 16) || 1));
+}
+const ACTION_INFO = {
+  blink: { icon: "👁️", text: "Blink detected" },
+  smile: { icon: "😊", text: "Smile detected" },
+  move:  { icon: "↔️", text: "Head movement detected" },
+  mouth: { icon: "😮", text: "Mouth open detected" }
+};
+function onAction(name, ms) {                            // the immediate response to the action
+  const a = ACTION_INFO[name];
+  setStatus(a.icon + " " + a.text + " (" + ms + " ms)");
+  dot(name === "smile" ? "smile" : "blink");
+  sendEvent("action", a.icon + " " + a.text);
+  if (ACTION_VOICE) say(a.text + ".");
+  try { ACTION_RESPONSES[name](); } catch (e) { console.warn("ACTION_RESPONSES", e); }
+}
+async function settle(ok, ms, msg) {                     // after the action: wait (max ms) until the face is straight / mouth closed again
+  if (msg) setStatus(msg);
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await nextFrame();
+    const r = await faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks();
+    if (r && ok(r)) return;
+  }
+}
+async function isLiveAny() {
+  const useSmile = ACTIONS.smile && USE_MOOD;            // no smile model -> smile is skipped
+  const names = Object.keys(ACTIONS).filter(k => ACTIONS[k] && (k !== "smile" || USE_MOOD));
+  if (!names.length) return { ok: true, openE: 0 };
+  setStatus("🎯 Do any ONE:  " + names.map(k => ACTION_INFO[k].icon).join("  "));
+  say("Please blink, smile, or move your head.");
+  const be = (faceapi.tf && faceapi.tf.getBackend) ? faceapi.tf.getBackend() : "?";
+  const t0 = performance.now(), end = Date.now() + ANY_WAIT_MS, tr = makeBlinkTracker();
+  let yaw0 = null, yawN = 0, moveRun = 0, smileN = 0, minHappy = 1, mouthClosed = 0, lastSeen = Date.now(), maxE = 0;
+  let frames = 0, seen = 0, lostAt = 0, lastBox = null, lastHud = 0;
+  while (Date.now() < end) {
+    await nextFrame();
+    let q = faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks();
+    if (useSmile) q = q.withFaceExpressions();
+    const r = await q;
+    const now = Date.now();
+    frames++;
+    if (!r) {
+      if (tr.closed() && now - lastSeen > 700) tr.seen(Infinity);                // closed eyes can hide the face for a moment
+      if (BLINK_FROM_FACE_LOSS && seen >= 4 && !lostAt) lostAt = now;
+      continue;
+    }
+    seen++;
+    const fired = [];
+    const bx = r.detection && r.detection.box;
+    if (lostAt) {                                                                 // the face vanished for a moment and came back: eyes closed = blink
+      const gap = now - lostAt; lostAt = 0;
+      if (bx && lastBox && gap >= 50 && gap <= 900 &&
+          Math.hypot(bx.x - lastBox.x, bx.y - lastBox.y) < lastBox.width * 0.2) fired.push("blink");
+    }
+    if (bx) lastBox = { x: bx.x, y: bx.y, width: bx.width };
+    lastSeen = now;
+    const { yaw, e } = faceInfo(r);
+    maxE = Math.max(maxE, e);
+    if (ACTIONS.blink && tr.update(e, now)) fired.push("blink");                 // full blink: close -> open
+    let happy = 0;
+    if (useSmile && r.expressions) {                                              // smile = a CHANGE from not-smiling to smiling
+      happy = r.expressions.happy; smileN++;
+      if (smileN > 2) minHappy = Math.min(minHappy, happy);
+      if (smileN > 3 && minHappy < SMILE_BASE && happy >= LITTLE_SMILE && happy - minHappy >= 0.25) fired.push("smile");
+    }
+    if (yaw0 === null) { yaw0 = yaw; yawN = 1; }                                  // the person's own "straight" position
+    else if (yawN < 3) { yaw0 = (yaw0 * yawN + yaw) / (yawN + 1); yawN++; }
+    else if (ACTIONS.move) {
+      moveRun = Math.abs(yaw - yaw0) >= MOVE_AMOUNT ? moveRun + 1 : 0;
+      if (moveRun >= MOVE_FRAMES) fired.push("move");
+    }
+    const mr = mouthRatio(r);
+    if (ACTIONS.mouth) {                                                          // mouth open = closed first, then open
+      if (mr < MOUTH_BASE) mouthClosed++;
+      if (mouthClosed >= 2 && mr >= MOUTH_OPEN) fired.push("mouth");
+    }
+    if (SHOW_HUD && now - lastHud > 250) {                                        // live numbers (to tune the settings)
+      lastHud = now;
+      $("debug").textContent = be + " | " + (frames * 1000 / Math.max(1, performance.now() - t0)).toFixed(1) + " fps | eye " + tr.ratio(e).toFixed(2) +
+        " (blink < " + BLINK_CLOSE_RATIO + ") | head " + (yaw0 === null ? 0 : Math.abs(yaw - yaw0)).toFixed(2) + " (move > " + MOVE_AMOUNT + ") | smile " +
+        happy.toFixed(2) + " | mouth " + mr.toFixed(2);
+    }
+    if (fired.length) {                                                           // FIRST action wins - the others are not waited for
+      const act = fired[0];
+      onAction(act, Math.round(performance.now() - t0));
+      if (act === "move") await settle(rr => Math.abs(faceInfo(rr).yaw - yaw0) < MOVE_AMOUNT * 0.7, 2500, "↩️ Now look straight at the camera");
+      else if (act === "mouth") await settle(rr => mouthRatio(rr) < MOUTH_BASE * 1.5, 1000);
+      else if (act === "smile") await sleep(FAST_MODE ? 120 : 400);
+      return { ok: true, openE: maxE, action: act };
+    }
+  }
+  if (SHOW_HUD) $("debug").textContent += "  | NOTHING detected in " + (ANY_WAIT_MS / 1000) + " s";
+  return { ok: false, openE: 0, missing: ["blink / smile / head move"] };
+}
+
+// ================= Real face check (a photo cannot turn its head) =================
+function ear(eye) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return (d(eye[1], eye[5]) + d(eye[2], eye[4])) / (2 * d(eye[0], eye[3]));
+}
+function faceInfo(r) {                    // yaw 0.5 = looking straight, e = eye openness
+  const lm = r.landmarks, jaw = lm.getJawOutline(), nose = lm.getNose();
+  const yaw = (nose[3].x - jaw[0].x) / (jaw[16].x - jaw[0].x);
+  const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
+  return { yaw, e };
+}
+async function isLive() {
+  await speak("Please slowly turn your head to one side, then look straight");
+  const end = Date.now() + 10000;
+  let turned = false, maxE = 0;
+  while (Date.now() < end) {
+    const r = await faceapi.detectSingleFace(video, fastOpt()).withFaceLandmarks();
+    if (!r) continue;
+    const { yaw, e } = faceInfo(r);
+    maxE = Math.max(maxE, e);
+    setStatus("↔️ Turn your head to one side, then look straight");
+    if (Math.abs(yaw - 0.5) > 0.13) turned = true;
+    else if (turned && Math.abs(yaw - 0.5) < 0.12) return { ok: true, openE: maxE };
+  }
+  return { ok: false, openE: 0 };
+}
+
+// ================= Photo + face samples (straight, eyes open, head NOT moving) =================
+function takePhoto() {
+  const c = document.createElement("canvas");
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext("2d").drawImage(video, 0, 0);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+async function captureGoodPhoto(openE, early) {            // early = stop as soon as the face is a very clear match
+  setStatus("📸 Look at the camera and hold still...");
+  const end = Date.now() + (FAST_MODE ? 3000 : 5000), hardEnd = Date.now() + 7000;   // hardEnd: keep trying (up to 7 s) while no usable face yet
+  const detect = () => faceapi.detectSingleFace(video, accurateOpt()).withFaceLandmarks().withFaceDescriptor();
+  let prevYaw = null, loose = null;
+  let cands = [];                          // still frames: { desc, photo, e, yaw }
+  while ((Date.now() < end || (!cands.length && !loose && Date.now() < hardEnd)) && cands.length < (FAST_MODE ? 3 : 6)) {
+    const r = await detect();
+    if (!r) { prevYaw = null; continue; }
+    const { yaw, e } = faceInfo(r);
+    const big = r.detection.box.width >= video.videoWidth * 0.15 && r.detection.score >= 0.5;   // clear, big face
+    if (!big) { prevYaw = null; setStatus("Please come a little closer"); continue; }
+    loose = { desc: r.descriptor, e, yaw };
+    const still = prevYaw !== null && Math.abs(yaw - prevYaw) < 0.03;                        // head not moving
+    prevYaw = yaw;
+    if (still) {
+      cands.push({ desc: r.descriptor, photo: (!early || !cands.length) ? takePhoto() : null, e, yaw });
+      if (early) {                                                         // very clear match already? then no more frames are needed
+        const q = recognise(cands.map(c => c.desc), true);
+        if (q.match && q.match.distance <= EARLY_LIMIT) break;
+      } else {
+        await sleep(FAST_MODE ? 120 : 250);
+      }
+      prevYaw = null;
+    }
+  }
+  if (!cands.length && loose) cands.push({ desc: loose.desc, photo: takePhoto(), e: loose.e, yaw: loose.yaw });  // backup
+  if (!cands.length) {                                       // last chance: the fast detector (finds turned / tilted faces better)
+    try {
+      const t = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 })).withFaceLandmarks().withFaceDescriptor();
+      if (t) { const fi = faceInfo(t); cands.push({ desc: t.descriptor, photo: takePhoto(), e: fi.e, yaw: fi.yaw }); }
+    } catch (e) { console.warn("fallback face", e); }
+  }
+  if (!cands.length) return { photo: takePhoto(), samples: [], yaw0: 0.5 };
+
+  const maxE = Math.max(...cands.map(c => c.e));            // keep frames with eyes open
+  const open = cands.filter(c => c.e >= maxE * 0.85);
+  if (open.length) cands = open;
+
+  if (cands.length > 3) {                                    // keep frames that agree with each other most
+    cands.forEach((c, i) => {
+      const ds = cands.filter((_, j) => j !== i).map(o => faceapi.euclideanDistance(c.desc, o.desc)).sort((x, y) => x - y);
+      c.typ = ds[Math.floor((ds.length - 1) / 2)];
+    });
+    cands.sort((x, y) => x.typ - y.typ);
+  }
+  const top = cands.slice(0, 3);
+  const yaw0 = top.reduce((a, c) => a + c.yaw, 0) / top.length;   // this person's "straight" value
+  const withPhoto = top.find(c => c.photo) || cands.find(c => c.photo);
+  return { photo: withPhoto ? withPhoto.photo : takePhoto(), samples: top.map(c => c.desc), yaw0 };
+}
+
+// ---- new student only: learn the face slightly turned to both sides (like Face ID) ----
+async function grabPose(yaw0, avoidSign) {
+  const end = Date.now() + 7000;
+  let prev = null;
+  while (Date.now() < end) {
+    const r = await faceapi.detectSingleFace(video, accurateOpt()).withFaceLandmarks().withFaceDescriptor();
+    if (!r) { prev = null; continue; }
+    const { yaw } = faceInfo(r);
+    const dv = yaw - yaw0;
+    const still = prev !== null && Math.abs(yaw - prev) < 0.03;
+    prev = yaw;
+    if (still && Math.abs(dv) >= 0.10 && Math.abs(dv) <= 0.32 && Math.sign(dv) !== avoidSign)
+      return { desc: r.descriptor, sign: Math.sign(dv) };
+  }
+  return null;
+}
+async function enrollPoses(yaw0) {
+  const out = [];
+  let first = 0;
+  for (const text of ["Please turn your head a little to one side and hold",
+                      "Now turn a little to the other side and hold"]) {
+    await speak(text);
+    setStatus("↔️ " + text);
+    const g = await grabPose(yaw0, first);
+    if (g) { out.push(g.desc); first = first || g.sign; }
+  }
+  return out;
+}
+
+// ================= Face recognition (several frames vote) =================
+function buildMatcher() {
+  known.forEach(k => { if (!k.d) k.d = new Float32Array(k.descriptor); });
+  const names = [...new Set(known.map(k => k.name))];
+  $("list").textContent = "Known people: " + (names.join(", ") || "none yet");
+}
+function recognise(samples, quiet) {
+  const byName = {};
+  for (const k of known) (byName[k.name] = byName[k.name] || []).push(k.d);
+  const scores = Object.entries(byName).map(([label, descs]) => {
+    // for each new frame: distance to this person's closest saved sample
+    const per = samples.map(s => Math.min(...descs.map(d => faceapi.euclideanDistance(s, d))));
+    per.sort((a, b) => a - b);
+    return { label, score: per[Math.floor((per.length - 1) / 2)] };   // median of the frames
+  }).sort((a, b) => a.score - b.score);
+  const best = scores[0] || null, second = scores[1] || null;
+  if (best && !quiet) console.log("closest:", best.label, "distance:", best.score.toFixed(2),
+                        second ? "| second: " + second.label + " " + second.score.toFixed(2) : "");
+  if (!quiet) $("debug").textContent = best ? "closest: " + best.label + "  distance " + best.score.toFixed(2) + "  (must be below " + MATCH_LIMIT + ")" : "";
+  let match = null;
+  if (best && best.score <= MATCH_LIMIT && (!second || second.score - best.score >= MARGIN))
+    match = { label: best.label, distance: best.score };
+  return { match, best };
+}
+
+// ================= Green box around the face (follows the face, disappears when no face) =================
+let boxBusy = false;
+async function boxLoop() {
+  if (!SHOW_FACE_BOX || boxBusy || !video.videoWidth) return;
+  boxBusy = true;
+  try {
+    const det = await faceapi.detectSingleFace(video, fastOpt());
+    $("debug").textContent = det ? "Face found (" + det.score.toFixed(2) + ")" : "No face found";
+    $("guide").style.display = (IS_PHONE && !det) ? "block" : "none";     // phone: yellow oval = put your whole face inside it
+    const c = $("faceBox");
+    if (c.width !== video.videoWidth) { c.width = video.videoWidth; c.height = video.videoHeight; }
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (det) {
+      const b = det.box;
+      ctx.strokeStyle = "#22c55e"; ctx.lineWidth = Math.max(3, c.width / 160);
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+    }
+  } catch (e) { console.warn("faceBox", e); $("debug").textContent = "Detector error: " + e.message; }
+  boxBusy = false;
+}
+
+// ================= Main loop =================
+const DOT_ICONS = { look: "🔍", smile: "😊", blink: "👁️", work: "⏳", ok: "✅", new: "🆕", bad: "🔒" };
+function dot(state) { const e = $("yDotIcon"); if (e) e.textContent = DOT_ICONS[state] || "🔍"; }   // yellow circle on the phone
+
+async function finish() {
+  if (CLOSE_WINDOW_AFTER) await speak("Thank you."); else if (!SHORT_VOICE) say("Thank you.");
+  setStatus("✅ Done!");
+  if (CLOSE_WINDOW_AFTER) window.close();   // (closing the window also stops the program)
+}
+
+// ---- hide the green box when the person moves away (face no longer seen) ----
+let holdOk = false, missing = 0, watching = false, holdTimer = null, holdDesc = null, otherSeen = 0;
+function releaseHold() {
+  holdOk = false; missing = 0; holdDesc = null; otherSeen = 0; clearTimeout(holdTimer);
+  hideBanner(); setStatus("Looking for a face..."); dot("look"); busy = false;
+}
+async function watchFace() {
+  if (!holdOk || watching) return;
+  watching = true;
+  try {
+    const det = await faceapi.detectSingleFace(video, fastOpt());
+    missing = det ? 0 : missing + 1;
+    if (missing >= 3) releaseHold();                          // no face for about 2 seconds
+    else if (det && holdDesc) {                               // a face is there: is it still the SAME person who was scanned?
+      const r = await faceapi.detectSingleFace(video, accurateOpt()).withFaceLandmarks().withFaceDescriptor();
+      if (r && faceapi.euclideanDistance(r.descriptor, holdDesc) > SAME_PERSON_LIMIT) otherSeen++; else otherSeen = 0;
+      if (otherSeen >= 2) releaseHold();                      // a different person stepped in: remove the old name and scan the new person
+    }
+  } catch (e) { console.warn("watchFace", e); }
+  watching = false;
+}
+setInterval(watchFace, 600);
+
+const regUsed = reg => known.some(k => ((k.info && k.info.regNo) || "").toUpperCase() === String(reg || "").toUpperCase());
+async function denyDuplicate() {
+  dot("bad");
+  showBanner("denied", "⚠️ REGISTER NO / STAFF ID ALREADY USED", "Look straight at the camera and try again, or ask the lab admin");
+  await speak("This register number is already registered. Please look straight at the camera and try again, or ask the lab admin.");
+  setTimeout(() => { busy = false; hideBanner(); }, 3000);
+}
+
+async function check() {
+  if (busy) return;
+  if (PHONE_TAKES_OVER && phoneActive) return;               // the phone is being used, the laptop waits
+  busy = true;
+  const det = await faceapi.detectSingleFace(video, fastOpt());      // quick check: is a face there?
+  if (IS_PHONE) {                                                    // phone: yellow oval guide until a face is found
+    $("guide").style.display = det ? "none" : "block";
+    $("debug").textContent = det ? "Face found (" + det.score.toFixed(2) + ")" : "No face found";
+  }
+  if (!det) { dot("look"); busy = false; setStatus(IS_PHONE ? "Looking for a face... hold the phone at eye level, face in the middle" : "Looking for a face..."); return; }
+  if (det.score < 0.5 || det.box.width < video.videoWidth * 0.2) {
+    busy = false; setStatus("Please come closer to the camera"); return;
+  }
+
+  if (ONE_PERSON_ONLY) {                                             // two big faces = the app could pick the wrong one
+    const all = await faceapi.detectAllFaces(video, fastOpt());
+    if (all.filter(f => f.score >= 0.5 && f.box.width >= video.videoWidth * 0.10).length > 1) {
+      busy = false; dot("look"); setStatus("Only ONE person in front of the camera, please"); return;
+    }
+  }
+  dot(LIVE_MODE === "any" || LIVE_MODE === "all" || LIVE_MODE === "blink" ? "blink" : "smile");
+  const live = LIVE_MODE === "any" ? await isLiveAny() : LIVE_MODE === "all" ? await isLiveAll() : LIVE_MODE === "blink" ? await isBlink() : LIVE_MODE === "smile" ? await isSmile() : LIVE_MODE === "turn" ? await isLive() : { ok: true, openE: 0 };
+  if (!live.ok) {
+    dot("bad");
+    showBanner("denied", "🔒 ACCESS DENIED", "Real face only. Photos are not accepted.");
+    try { postJSON("/api/intruder", { photo: takePhoto() }); } catch (e) { console.warn("intruder photo", e); }
+    await speak((LIVE_MODE === "smile" ? "Smile not detected. " : LIVE_MODE === "blink" ? "Blink not detected. " : LIVE_MODE === "all" ? "Movement, blink or smile not detected. " : LIVE_MODE === "any" ? "No blink, smile or head movement detected. " : "") + "Verification failed. Real face only. Photos are not accepted.");
+    setTimeout(() => { busy = false; hideBanner(); }, 3000);
+    return;
+  }
+
+  dot("work");
+  if (ANNOUNCE_STEPS && !SHORT_VOICE) say("Verification in progress.");   // said while the photo is being checked (no waiting)
+  const cap = await captureGoodPhoto(live.openE, true);     // stops early when the face is a very clear match
+  const photo = cap.photo;
+  if (!cap.samples.length) {
+    setStatus("Face not clear. Please look at the camera");
+    if (ANNOUNCE_STEPS) speak("Face not clear. Verification failed. Please look at the camera and try again.");
+    setTimeout(() => { busy = false; }, 2500);
+    return;
+  }
+  let samples = cap.samples;
+  let res = recognise(samples);
+  if (!res.match && res.best && res.best.score < RETRY_LIMIT) {   // maybe the same person: look once more
+    setStatus("🔍 Checking again...");
+    const cap2 = await captureGoodPhoto(live.openE);
+    samples = samples.concat(cap2.samples);
+    res = recognise(samples);
+  }
+  const match = res.match;
+  if (ANNOUNCE_STEPS && !SHORT_VOICE) say("Verification completed successfully.");
+  let name, info;
+
+  let isKnown = !!match;
+  if (isKnown && ASK_CONFIRM && match.distance > 0.4) {
+    await speak("Are you " + match.label + "?");
+    isKnown = await confirmName(match.label);
+  }
+
+  if (isKnown) {
+    // ---------- already registered student ----------
+    name = match.label;
+    showBanner("ok", "🔓 ACCESS GRANTED", whoSays(name));
+    sendEvent("welcome", "✅ Welcome: " + name);
+    const mine = known.filter(k => k.name === name);
+    const rec = mine[mine.length - 1];
+    if (!ASK_DETAILS_AGAIN && !ASK_PURPOSE_EACH_VISIT && rec && rec.info && rec.info.regNo) {
+      // ---------- FAST PATH: registered student -> saved details are used, nothing is asked again ----------
+      dot("ok");
+      if (match.distance < LEARN_LIMIT && mine.length < MAX_SAMPLES) {
+        postJSON("/api/sample", { name, info: rec.info, descriptor: Array.from(samples[0]) }).catch(() => {});
+        known.push({ name, info: rec.info, descriptor: Array.from(samples[0]), d: samples[0] });
+      }
+      const r = await scanVisit(name, { regNo: rec.info.regNo, dept: rec.info.dept || "", role: rec.info.role || "Student" });
+      const st = r.student;                                  // details come back from the database
+      if (st) showBanner("ok", "🔓 ACCESS GRANTED", whoSays(name) + "  ·  " + (st.role || "") + "  ·  " + st.regNo + (st.dept ? "  ·  " + st.dept : ""));
+      const done = SHORT_VOICE && ANNOUNCE_STEPS ? "Verification completed. " : "";
+      if (!r.ok) say("Sorry, your visit could not be saved. Please tell the lab admin.");
+      else if (r.action === "out") {
+        sendEvent("checkout", "👋 Check-out: " + name + " (" + r.minutes + " min)");
+        say(done + "Goodbye, " + whoSays(name) + ". You stayed " + r.minutes + " minutes. See you again!");
+      } else if (r.action === "already") say(done + whoSays(name) + ", you are already checked in.");
+      else say(done + greeting() + ", " + whoSays(name) + ", welcome to " + EVENT_NAME + "! " + WELCOME_SENTENCE);
+      await finish();
+      holdOk = true; missing = 0; holdDesc = samples[0]; otherSeen = 0;
+      holdTimer = setTimeout(releaseHold, 15000);
+      return;
+    }
+    let inside = { open: false };
+    try { inside = await (await fetch("/api/open?name=" + encodeURIComponent(name))).json(); } catch (e) {}
+    if (inside.open) {                                        // already inside today -> this scan is a CHECK-OUT
+      const r = await scanVisit(name, (rec && rec.info) || {});
+      if (r.action === "out") {
+        sendEvent("checkout", "👋 Check-out: " + name + " (" + r.minutes + " min)");
+        await speak("Goodbye, " + whoSays(name) + ". You stayed " + r.minutes + " minutes. See you again!");
+      } else if (r.action === "already") {
+        await speak(whoSays(name) + ", you are already checked in.");
+      }
+      await finish();
+      holdOk = true; missing = 0; holdDesc = samples[0]; otherSeen = 0;
+      holdTimer = setTimeout(releaseHold, 15000);
+      return;
+    }
+    if (!ASK_DETAILS_AGAIN && rec && rec.info && rec.info.regNo) {
+      // returning student: use the saved details, no form
+      info = { regNo: rec.info.regNo, dept: rec.info.dept || "", role: rec.info.role || "Student" };
+      await speak(greeting() + ", " + whoSays(name) + ", welcome to " + EVENT_NAME + "! " + WELCOME_SENTENCE);
+      if (ASK_PURPOSE_EACH_VISIT) {
+        await speak("Please choose your purpose today.");
+        info = publicInfo(await askInfo(name, rec.info));
+      }
+    } else {
+      await speak(greeting() + ", " + whoSays(name) + ", welcome to " + EVENT_NAME + "! Please fill your details.");
+      info = publicInfo(await askInfo(name, rec && rec.info));
+    }
+    if (match.distance < LEARN_LIMIT && mine.length < MAX_SAMPLES) {     // app learns the face better
+      postJSON("/api/sample", { name, info, descriptor: Array.from(samples[0]) });
+      known.push({ name, info, descriptor: Array.from(samples[0]), d: samples[0] });
+    }
+  } else {
+    // ---------- new student ----------
+    dot("new");
+    showBanner("new", "🆕 NEW STUDENT", "Registering your face...");
+    sendEvent("asking", "🆕 New person: asking details...");
+    let pre = null;                                       // phone: name + details in ONE form, before the face learning starts
+    if (IS_PHONE && PHONE_NO_VOICE) {
+      say("Welcome! You are a new student. Please fill your details on the screen.");
+      pre = await askInfo("", null, true);
+      name = pre.name;
+      if (regUsed(pre.regNo)) { await denyDuplicate(); return; }
+    } else {
+      await speak("What is your name?");
+      await drain();
+      await sleep(600);
+      name = await listen();
+      if (!name && !(IS_PHONE && PHONE_NO_VOICE)) { await sleep(1500); name = await listen(); }
+      name = name.replace(/^(my name is|i am|i'm|this is)\s+/i, "").replace(/[.!?,]/g, "").trim();
+      if (!name) { setStatus("Could not hear. Type your name"); name = await askTyped(); }
+      if (!name) { setTimeout(() => { busy = false; }, 3000); return; }
+    }
+    setStatus("Heard: " + name);
+    sendEvent("name", "Name: " + name);
+    await speak(greeting() + ", " + whoSays(name) + "! Welcome to " + EVENT_NAME + ". I will learn your face now.");
+    const poses = await enrollPoses(cap.yaw0);          // face slightly turned to both sides
+    if (pre) info = publicInfo(pre);
+    else {
+      await speak("Please fill your details on the screen.");
+      pre = await askInfo(name, null);
+      info = publicInfo(pre);
+      if (regUsed(info.regNo)) { await denyDuplicate(); return; }
+    }
+    const keep = samples.slice(0, 3).concat(poses);
+    let out = {};
+    try {
+      const resp = await postJSON("/api/save", { name, photo, info, descriptors: keep.map(x => Array.from(x)) });
+      out = await resp.json();
+    } catch (e) { console.error("save failed", e); }
+    if (!out.ok) {
+      if (out.error === "bad_code" || out.error === "weak_password" || out.error === "principal_exists" || out.error === "too_many") {
+        dot("bad"); showBanner("denied", "⚠️ NOT REGISTERED", out.error === "bad_code" ? "Wrong staff access code" : "Please check your details");
+        await speak("Sorry, I could not register you. Please check your details.");
+      } else if (out.error === "regno_exists") {
+        showBanner("denied", "⚠️ REGISTER NO / STAFF ID ALREADY USED", "Please ask the lab admin");
+        await speak("This register number is already registered. Please ask the lab admin.");
+      } else {
+        dot("bad"); showBanner("denied", "⚠️ NOT SAVED", "Please try again");
+        await speak("Sorry, I could not save your face. Please try again.");
+      }
+      setTimeout(() => { busy = false; hideBanner(); }, 3000);
+      return;
+    }
+    name = out.name || name;                                  // the server may add a number if two students share a name
+    info.regNo = info.regNo.toUpperCase();
+    keep.forEach(x => known.push({ name, info, descriptor: Array.from(x), d: x }));
+    buildMatcher();
+    sendEvent("registered", "✅ Registered: " + name);
+  }
+
+  await scanVisit(name, info);
+  await finish();
+  holdOk = true; missing = 0; holdDesc = samples[0]; otherSeen = 0;                                 // green box stays only while the face is in front of the camera
+  holdTimer = setTimeout(releaseHold, 15000);                 // backup: hide after 15 seconds anyway
+}
+
+// ================= Mood demo (screen only - never saved) =================
+const MOODS = { happy: "😊", neutral: "😐", sad: "😢", angry: "😠", fearful: "😨", disgusted: "🤢", surprised: "😮" };
+function topMood(ex) {
+  let arr;
+  if (typeof ex.asSortedArray === "function") arr = ex.asSortedArray();
+  else if (Array.isArray(ex)) arr = ex;
+  else arr = Object.entries(ex).map(([expression, probability]) => ({ expression, probability }));
+  arr = arr.filter(x => typeof x.probability === "number").sort((a, b) => b.probability - a.probability);
+  return arr[0] || null;
+}
+async function moodLoop() {
+  if (!USE_MOOD || moodBusy || busy || !video.videoWidth) return;
+  moodBusy = true;
+  try {
+    const r = await faceapi.detectSingleFace(video, fastOpt()).withFaceExpressions();
+    const m = r && topMood(r.expressions);
+    $("mood").textContent = m ? (MOODS[m.expression] || "🙂") + " " + m.expression + " " + Math.round(m.probability * 100) + "%" : "";
+  } catch (e) { console.warn("mood", e); }
+  moodBusy = false;
+}
+
+// ================= Computer (laptop) camera =================
+const PHONE_CAM = /oppo|phone|link to windows|camo|droidcam|iriun|ivcam|virtual|obs|android/i;
+async function startCamera(deviceId) {
+  if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+  video.srcObject = await navigator.mediaDevices.getUserMedia({
+    video: { deviceId: { exact: deviceId }, width: { ideal: CAMERA_W }, height: { ideal: CAMERA_H }, frameRate: { ideal: CAMERA_FPS } }
+  });
+}
+async function setupCamera() {
+  const tmp = await navigator.mediaDevices.getUserMedia({ video: true });
+  tmp.getTracks().forEach(t => t.stop());
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const sel = $("camSel");
+  sel.textContent = "";
+  cams.forEach((c, i) => { const o = document.createElement("option"); o.value = c.deviceId; o.textContent = c.label || "Camera " + (i + 1); sel.appendChild(o); });
+  const saved = localStorage.getItem("cam");
+  const pick = cams.find(c => c.deviceId === saved) ||
+    (IS_PHONE ? (cams.find(c => /front|user/i.test(c.label)) || cams[0])      // phone: front camera
+              : (cams.find(c => !PHONE_CAM.test(c.label)) || cams[0]));
+  sel.value = pick.deviceId;
+  sel.style.display = cams.length > 1 ? "inline-block" : "none";
+  sel.onchange = async () => { localStorage.setItem("cam", sel.value); await startCamera(sel.value); };
+  await startCamera(pick.deviceId);
+}
+
+// ================= Screen recording (saved on this computer in the recordings folder) =================
+let recorder = null, upQ = Promise.resolve();
+async function startRecording() {
+  if (!RECORD_SCREEN || recorder || !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) return;   // phones cannot record the screen
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false, preferCurrentTab: true });
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    const id = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "_" + p(d.getHours()) + "-" + p(d.getMinutes()) + "-" + p(d.getSeconds());
+    recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    recorder.ondataavailable = e => {                     // chunks are sent one after another, in order
+      if (e.data.size) upQ = upQ.then(() => fetch("/api/recording?id=" + id, { method: "POST", body: e.data })).catch(() => {});
+    };
+    const stopped = () => { recorder = null; $("recDot").style.display = "none"; $("recBtn").style.display = "inline-block"; };
+    stream.getVideoTracks()[0].onended = stopped;
+    recorder.onstop = stopped;
+    recorder.start(5000);                                 // save every 5 seconds
+    $("recBtn").style.display = "none"; $("recDot").style.display = "block";
+  } catch (e) {
+    console.warn("Screen recording not started", e);
+    $("recBtn").style.display = "inline-block";           // needs one click the first time
+  }
+}
+$("recBtn").onclick = startRecording;
+
+// ================= Phone camera + microphone live to the laptop (open http://localhost:5000/watch on the laptop) =================
+let livePc = null, liveId = null, liveMic = null, liveTimer = null;
+async function tuneLive() {                                               // limits size / speed of the picture sent to the laptop
+  if (!livePc) return;
+  for (const sn of livePc.getSenders()) {
+    if (!sn.track || sn.track.kind !== "video") continue;
+    try {
+      const pr = sn.getParameters();
+      if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}];
+      pr.encodings[0].maxBitrate = LIVE_MAX_KBPS * 1000;
+      pr.encodings[0].maxFramerate = LIVE_FPS;
+      pr.encodings[0].scaleResolutionDownBy = LIVE_SCALE;
+      pr.degradationPreference = "maintain-framerate";                    // under load: soften the picture, never fall behind
+      await sn.setParameters(pr);
+    } catch (e) { console.warn("tuneLive", e); }
+  }
+}
+async function startLive() {
+  if (livePc) return;
+  try {
+    const tracks = [...video.srcObject.getVideoTracks()];                 // video only (no microphone)
+    const stream = new MediaStream(tracks);
+    liveId = String(Date.now());
+    livePc = new RTCPeerConnection({ iceServers: [] });                   // same Wi-Fi, no internet needed
+    tracks.forEach(t => livePc.addTrack(t, stream));
+    try { tracks.forEach(t => { t.contentHint = "motion"; }); } catch (e) {}
+    if (LIVE_PREFER_H264) {                                               // hardware video chip = light on the phone processor
+      try {
+        const caps = RTCRtpSender.getCapabilities("video").codecs;
+        const h264 = caps.filter(c => /h264/i.test(c.mimeType));
+        if (h264.length) livePc.getTransceivers().forEach(tr => { if (tr.setCodecPreferences) tr.setCodecPreferences([...h264, ...caps.filter(c => !/h264/i.test(c.mimeType))]); });
+      } catch (e) { console.warn("codec preference", e); }
+    }
+    livePc.onicecandidate = e => { if (e.candidate) postJSON("/api/rtc/candidate", { id: liveId, role: "phone", cand: e.candidate }); };
+    livePc.onconnectionstatechange = () => {
+      if (livePc && livePc.connectionState === "connected") { tuneLive(); setTimeout(tuneLive, 1500); }
+      if (livePc && ["failed", "closed"].includes(livePc.connectionState)) stopLive();
+    };
+    await livePc.setLocalDescription(await livePc.createOffer());
+    await postJSON("/api/rtc/offer", { id: liveId, sdp: livePc.localDescription.sdp });
+    $("liveBtn").style.display = "none"; $("liveDot").style.display = "block";
+    sendEvent("live", "📡 Phone camera is LIVE");
+    let after = 0;
+    liveTimer = setInterval(async () => {
+      if (!livePc) return;
+      try {
+        if (!livePc.remoteDescription) {
+          const a = await (await fetch("/api/rtc/answer?id=" + liveId)).json();
+          if (a.sdp) await livePc.setRemoteDescription({ type: "answer", sdp: a.sdp });
+        }
+        if (livePc.remoteDescription) {
+          const c = await (await fetch("/api/rtc/candidates?id=" + liveId + "&role=phone&after=" + after)).json();
+          for (const x of c.items) { try { await livePc.addIceCandidate(x); } catch (e) {} }
+          after = c.next;
+        }
+      } catch (e) { console.warn("live", e); }
+    }, 800);
+  } catch (e) {
+    setStatus("Live error: " + e.message);
+    stopLive();
+  }
+}
+function stopLive() {
+  clearInterval(liveTimer);
+  if (livePc) { try { livePc.close(); } catch (e) {} }
+  if (liveMic) liveMic.getTracks().forEach(t => t.stop());
+  livePc = null; liveMic = null;
+  try { postJSON("/api/rtc/stop", {}); } catch (e) {}
+  $("liveDot").style.display = "none";
+  if (!ON_LAPTOP) $("liveBtn").style.display = "inline-block";
+}
+$("liveBtn").onclick = startLive;
+$("voiceTest").onclick = () => speak(greeting() + ", welcome to " + EVENT_NAME + "! Voice test.");
+$("liveStop").onclick = stopLive;
+
+// ================= Phone link, QR code, and phone/laptop hand-over =================
+let phoneActive = false, lastUrl = "";
+async function statusLoop() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    if (SHOW_PHONE_LINK && s.phone_url) {
+      $("phoneBox").style.display = "block";
+      if (s.phone_url !== lastUrl) {                          // new link (for example after changing Wi-Fi)
+        lastUrl = s.phone_url;
+        $("phoneLink").textContent = s.phone_url;
+        $("qr").innerHTML = "";
+        if (window.QRCode) new QRCode($("qr"), { text: s.phone_url, width: 140, height: 140 });
+      }
+    }
+    if (s.phone_active !== phoneActive) {
+      phoneActive = s.phone_active;
+      if (ANNOUNCE_STEPS) speakOnLaptop(phoneActive ? "Phone connected. All voice announcements will play on this laptop." : "Phone disconnected. Using the laptop camera.");
+      $("lapPanel").classList.toggle("paused", PHONE_TAKES_OVER && phoneActive);      // left screen dims while the phone is used
+      $("lapPanel").classList.toggle("active", !(PHONE_TAKES_OVER && phoneActive));
+      $("phonePanel").classList.toggle("active", phoneActive);
+      if (!phoneActive) showPhoneVideo(false);
+      if (PHONE_TAKES_OVER) setStatus(phoneActive ? "📱 Phone is in use - laptop is paused" : "Looking for a face...");
+    }
+    $("phoneState").textContent = phoneActive
+      ? "📱 Phone connected" + (PHONE_TAKES_OVER ? " - the phone is being used now" : "")
+      : "Waiting for the phone... the laptop works normally";
+  } catch (e) { /* ignore */ }
+}
+
+// ================= LAPTOP: show the phone camera + play the phone voice (when the phone taps "Share") =================
+function showPhoneVideo(on) { $("phoneView").style.display = on ? "block" : "none"; $("phoneWait").style.display = on ? "none" : "flex"; }
+let rxPc = null, rxId = null, rxAfter = 0, rxBusy = false;
+async function rxConnect(o) {
+  if (rxPc) { try { rxPc.close(); } catch (e) {} }
+  rxId = o.id; rxAfter = 0;
+  rxPc = new RTCPeerConnection({ iceServers: [] });
+  rxPc.ontrack = e => {
+    const pv = $("phoneVideo");
+    try { if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0; if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0; } catch (e2) {}   // show frames at once
+    pv.srcObject = e.streams[0];
+    showPhoneVideo(true);
+    pv.muted = true;                                         // the phone sends video only; the laptop does the talking
+    pv.play().catch(() => {});
+  };
+  rxPc.onicecandidate = e => { if (e.candidate) postJSON("/api/rtc/candidate", { id: rxId, role: "laptop", cand: e.candidate }); };
+  rxPc.onconnectionstatechange = () => {
+    if (["failed", "closed", "disconnected"].includes(rxPc.connectionState)) showPhoneVideo(false);
+  };
+  await rxPc.setRemoteDescription({ type: "offer", sdp: o.sdp });
+  await rxPc.setLocalDescription(await rxPc.createAnswer());
+  await postJSON("/api/rtc/answer", { id: rxId, sdp: rxPc.localDescription.sdp });
+}
+async function rxLoop() {
+  if (rxBusy) return;
+  rxBusy = true;
+  try {
+    const o = await (await fetch("/api/rtc/offer")).json();
+    if (o.sdp && o.id !== rxId) await rxConnect(o);
+    if (rxPc && rxId && rxPc.remoteDescription) {
+      const c = await (await fetch("/api/rtc/candidates?id=" + rxId + "&role=laptop&after=" + rxAfter)).json();
+      for (const x of c.items) { try { await rxPc.addIceCandidate(x); } catch (e) {} }
+      rxAfter = c.next;
+    }
+  } catch (e) { console.warn("rx", e); }
+  rxBusy = false;
+}
+$("phoneSnd").onclick = () => { const pv = $("phoneVideo"); pv.muted = false; pv.play(); $("phoneSnd").style.display = "none"; };
+
+// ================= LAPTOP: show and say what the phone says (welcome, name, event name) =================
+let evAfter = null, evBusy = false, sayTimer = null;
+function voiceWarn(on) {                                     // red bar when Chrome blocks the laptop voice (needs one click)
+  let w = $("voiceWarn");
+  if (!w) {
+    w = document.createElement("div"); w.id = "voiceWarn";
+    w.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#b91c1c;color:#fff;padding:12px 22px;border-radius:12px;z-index:60;font-size:18px;cursor:pointer;display:none";
+    w.textContent = "🔇 Laptop voice is blocked - click here once to turn it on";
+    w.onclick = () => { try { speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (e) {} voiceWarn(false); };
+    document.body.appendChild(w);
+  }
+  w.style.display = on ? "block" : "none";
+}
+function speakOnLaptop(text, done) {                          // plays on the laptop speakers, calls done() when finished
+  let finished = false;
+  const fin = () => { if (!finished) { finished = true; clearTimeout(guard); if (done) done(); } };
+  let guard = setTimeout(fin, 20000);                         // it never started (blocked): do not wait forever
+  try {
+    const u = new SpeechSynthesisUtterance(text); u.lang = "en-IN"; u.rate = FAST_MODE ? 1.1 : 1;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(x => /en[-_]IN/i.test(x.lang)) || voices.find(x => /^en/i.test(x.lang));
+    if (v) u.voice = v;
+    u.onstart = () => { clearTimeout(guard); guard = setTimeout(fin, Math.max(3000, text.length * 90 + 2500)); voiceWarn(false); };
+    u.onend = fin;
+    u.onerror = e => { if (e.error === "not-allowed") voiceWarn(true); fin(); };
+    speechSynthesis.speak(u);                                 // queued: messages are spoken one after the other, in order
+  } catch (e) { fin(); }
+}
+function showPhoneSay(text, id) {
+  if (/welcome/i.test(text)) party();
+  const b = $("phoneSay");
+  b.textContent = "📱 " + text; b.style.display = "block";
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => { b.style.display = "none"; }, 15000);
+  const ack = () => { if (id) postJSON("/api/event", { type: "said", text: String(id) }).catch(() => {}); };   // tells the phone: finished
+  if (LAPTOP_SPEAKS_FOR_PHONE) speakOnLaptop(text, ack); else ack();
+}
+async function evLoop() {
+  if (evBusy) return;
+  evBusy = true;
+  try {
+    const r = await (await fetch("/api/events?after=" + (evAfter === null ? 2147483647 : evAfter))).json();
+    if (evAfter === null) evAfter = r.last;                  // first time: ignore old messages
+    else for (const e of r.items) { evAfter = e.id; if (e.type === "say") showPhoneSay(e.text, e.id); }
+  } catch (e) { /* ignore */ }
+  evBusy = false;
+}
+
+// ================= Animations: floating cartoons + party when someone is welcomed =================
+function initAnimations() {
+  if (!ANIMATIONS) { $("mascot").style.display = "none"; $("bg").style.display = "none"; return; }
+  const icons = ["🤖", "🚀", "⭐", "💡", "🧠", "🎓", "🛰️", "💻", "✨", "🦄"];
+  const n = IS_PHONE ? 7 : 14;
+  for (let i = 0; i < n; i++) {
+    const e = document.createElement("span");
+    e.className = "fl"; e.textContent = icons[i % icons.length];
+    e.style.left = (Math.random() * 94) + "%";
+    e.style.fontSize = (22 + Math.random() * 26) + "px";
+    e.style.animationDuration = (14 + Math.random() * 14) + "s";
+    e.style.animationDelay = (-Math.random() * 20) + "s";
+    $("bg").appendChild(e);
+  }
+  initIronMan();
+}
+// Iron Man hovers on the right (flames, glowing hands). Every ~22 s he takes off, flies across the screen, and lands again.
+let ironFlying = false;
+function initIronMan() {
+  if (!IRONMAN || (IS_PHONE && !IRONMAN_ON_PHONE)) return;
+  const sky = document.createElement("div"); sky.id = "sky"; document.body.appendChild(sky);
+  const hero = document.createElement("div"); hero.id = "hero";
+  const img = document.createElement("img"); img.src = "/ironman.png"; img.alt = "";
+  img.onerror = () => { sky.remove(); const f = $("fly"); if (f) f.remove(); };                          // picture missing -> simply no Iron Man
+  hero.appendChild(img);
+  ["glow g1", "glow g2", "glow g3", "fire f1", "fire f2"].forEach(c => { const i = document.createElement("i"); i.className = c; hero.appendChild(i); });
+  const flyer = document.createElement("div"); flyer.id = "flyer";
+  const fimg = document.createElement("img"); fimg.src = "/ironman.png"; fimg.alt = "";
+  const trail = document.createElement("i"); trail.className = "trail";
+  flyer.append(fimg, trail);
+  const fly = document.createElement("div"); fly.id = "fly"; document.body.appendChild(fly);   // the fly-by passes IN FRONT of the page
+  sky.append(hero); fly.append(flyer);
+  window.ironFly = () => {
+    if (ironFlying) return;
+    ironFlying = true;
+    const left = Math.random() < 0.5;                        // fly left-to-right or right-to-left
+    flyer.style.bottom = (8 + Math.random() * 26) + "vh";
+    hero.classList.add("away");
+    flyer.className = ""; void flyer.offsetWidth; flyer.className = left ? "goL" : "go";
+    setTimeout(() => {
+      flyer.className = ""; hero.classList.remove("away"); hero.classList.add("land");
+      setTimeout(() => { hero.classList.remove("land"); ironFlying = false; }, 1500);
+    }, 6200);
+  };
+  setTimeout(window.ironFly, 4000);                          // first flight 4 seconds after start
+  setInterval(window.ironFly, 22000);
+  setInterval(() => {                                        // shooting stars
+    const st = document.createElement("i"); st.className = "ss";
+    st.style.left = (Math.random() * 60) + "%"; st.style.top = (Math.random() * 45) + "%";
+    sky.appendChild(st); setTimeout(() => st.remove(), 1400);
+  }, 2600);
+}
+function party() {
+  if (!ANIMATIONS) return;
+  if (window.ironFly) window.ironFly();                      // Iron Man celebrates a welcome with a fly-by
+  document.body.classList.add("party");
+  const list = ["🎉", "🎊", "✨", "⭐", "🎈"];
+  const made = [];
+  for (let i = 0; i < (IS_PHONE ? 10 : 20); i++) {
+    const e = document.createElement("span");
+    e.className = "cf"; e.textContent = list[i % list.length];
+    e.style.left = (Math.random() * 95) + "%"; e.style.animationDelay = (Math.random() * 1) + "s";
+    $("bg").appendChild(e); made.push(e);
+  }
+  setTimeout(() => { document.body.classList.remove("party"); made.forEach(e => e.remove()); }, 4500);
+}
+
+// ================= Warm-up: the very first AI run is slow (graphics chip set-up), so it is done once at start =================
+async function warmUp() {
+  const blank = n => { const c = document.createElement("canvas"); c.width = c.height = n; return c; };
+  try { await faceapi.computeFaceDescriptor(blank(150)); } catch (e) { /* not important */ }
+  try { await faceapi.nets.faceLandmark68Net.detectLandmarks(blank(112)); } catch (e) { /* not important */ }
+  try { if (USE_MOOD) await faceapi.nets.faceExpressionNet.predictExpressions(blank(112)); } catch (e) { /* not important */ }
+  try {
+    if (video.readyState < 2) await Promise.race([new Promise(r => video.addEventListener("loadeddata", r, { once: true })), sleep(3000)]);
+    if (video.videoWidth) { await faceapi.detectSingleFace(video, fastOpt()); await faceapi.detectSingleFace(video, accurateOpt()); }
+  } catch (e) { /* not important */ }
+}
+
+// ================= Start (button or automatic) =================
+let started = false;
+async function startApp() {
+  if (started) return;
+  started = true;
+  $("startBtn").style.display = "none";
+  setStatus("Loading AI models...");
+  try { await faceapi.tf.setBackend("webgl"); await faceapi.tf.ready(); }                 // phone graphics chip
+  catch (e) { try { await faceapi.tf.setBackend("cpu"); await faceapi.tf.ready(); } catch (e2) {} }   // slower, but works everywhere
+  const facesP = fetch("/api/faces").then(r => r.json());                                   // everything below loads at the same time
+  const titlesP = fetch("/api/titles").then(r => r.json()).catch(e => { console.error("titles.json problem", e); return []; });
+  const camP = setupCamera(); camP.catch(() => {});
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODELS),
+    faceapi.nets.faceLandmark68Net.loadFromUri(MODELS),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODELS),
+    faceapi.nets.ssdMobilenetv1.loadFromUri(MODELS).then(() => { USE_SSD = true; })
+      .catch(e => console.warn("Accurate detector not loaded, using the fast one", e)),
+    (SHOW_MOOD || MOOD_DEMO || LIVE_MODE === "smile" || LIVE_MODE === "all" || LIVE_MODE === "any")
+      ? faceapi.nets.faceExpressionNet.loadFromUri(MODELS).then(() => { USE_MOOD = true; }).catch(e => console.warn("Mood model not loaded", e))
+      : null
+  ]);
+  $("debug").textContent = "AI engine: " + (faceapi.tf ? faceapi.tf.getBackend() : "?") + (USE_SSD ? " + accurate detector" : "");
+  known = await facesP;
+  TITLES = await titlesP;
+  buildMatcher();
+  await camP;
+  await warmUp();
+  if (MOOD_DEMO) {                                    // mood-only demo: no registration, nothing saved
+    $("mood").style.fontSize = "52px";
+    setStatus(USE_MOOD ? "😊 Mood demo - nothing is saved" : "Mood model could not load");
+    if (USE_MOOD) setInterval(moodLoop, 600);
+    return;
+  }
+  setStatus("Camera ready");
+  if (ANNOUNCE_STEPS) await Promise.race([speak(ON_LAPTOP ? "Laptop camera opened." : IS_PHONE ? "Phone camera opened." : "Camera opened."), sleep(3500)]);
+  if (IS_PHONE && !PHONE_NO_VOICE) $("voiceTest").style.display = "inline-block";
+  if (!ON_LAPTOP) $("liveBtn").style.display = "inline-block";
+  if (!ON_LAPTOP && AUTO_SHARE_PHONE) startLive();            // the phone camera shows on the laptop by itself
+  if (SHOW_FACE_BOX) setInterval(boxLoop, IS_PHONE ? 700 : 300);   // extra face search only when the green box is ON
+  startRecording();
+  (async function scanLoop() {                           // looks for a face every IDLE_SCAN_MS (the next run starts only after the last one ends)
+    for (;;) {
+      const t = performance.now();
+      try { await check(); }
+      catch (e) { busy = false; console.error(e); $("debug").textContent = "Error: " + (e && e.message ? e.message : e); }   // never freeze
+      await sleep(Math.max(0, IDLE_SCAN_MS - (performance.now() - t)));
+    }
+  })();
+  if (USE_MOOD && !IS_PHONE) setInterval(moodLoop, 1500);   // small mood line under the camera (laptop only, keeps the phone fast)
+}
+$("startBtn").onclick = () => {
+  try { speechSynthesis.getVoices(); speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (e) {}   // the tap unlocks the voice on phones
+  return startApp().catch(e => {
+    started = false; $("startBtn").style.display = ""; setStatus("Error: " + e.message);
+  });
+};
+window.addEventListener("load", () => {
+  initAnimations();
+  if (IS_PHONE && VOICE_ONLY_PHONE && !location.search.includes("text=1")) document.body.classList.add("voiceonly");
+  if (ON_LAPTOP) {                                             // tell the program "this window is open" / "this window is closing"
+    const alive = () => postJSON("/api/alive", {}).catch(() => {});
+    alive(); setInterval(alive, 5000);
+    window.addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/closing", new Blob(["{}"], { type: "application/json" })); } catch (e) {} });
+  }
+  if (ON_LAPTOP) { statusLoop(); setInterval(statusLoop, 3000); setInterval(rxLoop, 1000); setInterval(evLoop, 400); }
+  else {                                                       // phone: tell the laptop "I am here"
+    postJSON("/api/heartbeat", {}).catch(() => {});
+    setInterval(() => postJSON("/api/heartbeat", {}).catch(() => {}), 5000);
+  }
+  if (IS_PHONE) setStatus("Tap  Start Camera  to begin");      // phones need a tap before camera, mic and voice work
+  else $("startBtn").click();
+});
+</script>
+</body>
+</html>
